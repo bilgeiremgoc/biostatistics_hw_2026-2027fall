@@ -1,0 +1,173 @@
+---
+title: Statistical Analysis of Viewership, Ratings, and Writing Structure in *Friends*
+  (1994–2004)
+author: "Adınız Soyadınız"
+date: "2026-12-23"
+output:
+  html_document:
+    toc: false
+    df_print: paged
+  word_document: default
+  pdf_document:
+    toc: false
+    number_sections: true
+fontsize: 11pt
+geometry: margin=1in
+---
+
+```{r setup, include=FALSE}
+# R kodlarının raporun ilk 5 sayfasında görünmemesi için echo=FALSE ayarlanmıştır.
+# Kodların tamamı yönerge gereği en sondaki Appendix bölümünde yer alacaktır.
+knitr::opts_chunk$set(echo = FALSE, warning = FALSE, message = FALSE, fig.width = 6, fig.height = 3.3)
+
+# Gerekli paketler (Yüklü değilse: install.packages(c("readr", "dplyr", "ggplot2", "pwr", "broom")))
+library(readr)
+library(dplyr)
+library(ggplot2)
+library(pwr)
+library(broom)
+```
+
+```{r data_preparation, include=FALSE}
+# 1. VERİLERİ DOĞRUDAN GITHUB (TIDYTUESDAY) ÜZERİNDEN ÇEKME
+friends <- readr::read_csv('https://raw.githubusercontent.com/rfordatascience/tidytuesday/main/data/2020/2020-09-08/friends.csv')
+friends_emotions <- readr::read_csv('https://raw.githubusercontent.com/rfordatascience/tidytuesday/main/data/2020/2020-09-08/friends_emotions.csv')
+friends_info <- readr::read_csv('https://raw.githubusercontent.com/rfordatascience/tidytuesday/main/data/2020/2020-09-08/friends_info.csv')
+
+# 2. REPLİK VE SAHNE SAYILARINI BÖLÜM BAZINDA ÖZETLEME (friends.csv)
+dialogue_summary <- friends %>%
+  group_by(season, episode) %>%
+  summarise(
+    total_utterances = n(),
+    total_scenes = n_distinct(scene),
+    main_cast_lines = sum(speaker %in% c("Rachel Green", "Monica Geller", "Phoebe Buffay", 
+                                         "Joey Tribbiani", "Chandler Bing", "Ross Geller"), na.rm = TRUE),
+    .groups = "drop"
+  )
+
+# 3. DUYGU ETİKETLERİNİ BÖLÜM BAZINDA ÖZETLEME (friends_emotions.csv - Sadece Sezon 1-4 mevcut)
+emotion_summary <- friends_emotions %>%
+  group_by(season, episode) %>%
+  summarise(
+    joyful_count = sum(emotion == "Joyful", na.rm = TRUE),
+    mad_sad_count = sum(emotion %in% c("Mad", "Sad"), na.rm = TRUE),
+    labeled_utterances = n(),
+    .groups = "drop"
+  )
+
+# 4. ÜÇ TABLOYU BİRLEŞTİRME VE ANALİZ DEĞİŞKENLERİNİ OLUŞTURMA
+friends_df <- friends_info %>%
+  left_join(dialogue_summary, by = c("season", "episode")) %>%
+  left_join(emotion_summary, by = c("season", "episode")) %>%
+  group_by(season) %>%
+  mutate(
+    is_finale = ifelse(episode == max(episode), 1, 0),
+    finale_factor = factor(is_finale, levels = c(0, 1), labels = c("Regular Episode", "Season Finale"))
+  ) %>%
+  ungroup() %>%
+  mutate(
+    season_factor = as.factor(season),
+    high_rating = ifelse(imdb_rating >= 8.5, 1, 0)
+  )
+```
+
+# Data Story
+Television sitcoms rely on narrative pacing, dialogue density, and seasonal climaxes to sustain audience engagement. In this observational study, we integrated three relational datasets covering all $N = `r nrow(friends_df)`$ episodes of *Friends* (1994–2004): episode metadata (`friends_info`), full script transcripts (`friends`), and utterance-level emotion annotations (`friends_emotions`). For each episode, we analyzed U.S. television viewership (`us_views_millions`), IMDb rating (`imdb_rating`), season number, season finale status (`is_finale`), scene count (`total_scenes`), dialogue line count (`total_utterances`), and joyful utterance counts (`joyful_count`). Our goal is to evaluate how episode structure and script characteristics affect audience reception.
+
+# Research Questions
+1. **Season Finale Effect & Statistical Power:** Do season finale episodes attract significantly higher U.S. viewership (`us_views_millions`) than regular seasonal episodes?
+2. **Seasonal Differences & Missing Data:** After assessing structural missingness in emotion annotations, do U.S. viewership figures differ significantly across the ten seasons?
+3. **Predictors of Audience Rating (Multiple Linear Regression):** How do U.S. viewership (`us_views_millions`), total scene count (`total_scenes`), and season finale status (`is_finale`) jointly predict `imdb_rating`?
+4. **High-Rating Classification & Scene/Emotion Count Modeling (Logistic & Poisson Regression):**
+   * *(Logistic)* Can the probability of an episode achieving a high IMDb rating (`imdb_rating >= 8.5`) be predicted from U.S. viewership and season finale status?
+   * *(Poisson)* Does the expected number of scenes per episode (`total_scenes`) depend on whether the episode is a season finale and its season number?
+
+# Statistical Methods
+All statistical analyses were performed in R at a significance level of $\alpha = 0.05$.
+
+* **Exploratory & Missing Data Analysis:** Descriptive statistics (mean, standard deviation, median, IQR) were computed by episode type, and missing data patterns across the merged tables were evaluated.
+* **Hypothesis Testing & Power Analysis:** Both Welch's two-sample $t$-test and the non-parametric Mann-Whitney $U$ test compared `us_views_millions` between regular episodes and season finales, accompanied by a post-hoc statistical power calculation (`pwr.t2n.test`). A Kruskal-Wallis test evaluated viewership differences across all ten seasons.
+* **Regression Models:** Multiple linear regression (`lm`) modeled continuous `imdb_rating`. Binary logistic regression (`glm`, `family = binomial`) estimated odds ratios (OR) for top-rated episodes (`imdb_rating >= 8.5`). Poisson regression (`glm`, `family = poisson`) modeled discrete scene counts (`total_scenes`), reporting incidence rate ratios (IRR).
+
+# Results
+
+## Exploratory Data Analysis & Missing Data
+The merged dataset contains $N = `r nrow(friends_df)`$ episodes (`r sum(friends_df$is_finale == 0)` regular episodes and `r sum(friends_df$is_finale == 1)` season finales). Missing value inspection confirmed $0$ missing records in `us_views_millions`, `imdb_rating`, and `total_scenes`, whereas `joyful_count` contained `r sum(is.na(friends_df$joyful_count))` missing values because emotion annotations in `friends_emotions` were only coded for Seasons 1–4 (Missing at Random conditional on `season`).
+
+```{r summary_table}
+desc_table <- friends_df %>%
+  group_by(finale_factor) %>%
+  summarise(
+    N = n(),
+    Mean_Views = round(mean(us_views_millions, na.rm = TRUE), 2),
+    SD_Views = round(sd(us_views_millions, na.rm = TRUE), 2),
+    Median_Views = round(median(us_views_millions, na.rm = TRUE), 2),
+    IQR_Views = round(IQR(us_views_millions, na.rm = TRUE), 2),
+    Mean_Rating = round(mean(imdb_rating, na.rm = TRUE), 2),
+    Mean_Scenes = round(mean(total_scenes, na.rm = TRUE), 1)
+  )
+knitr::kable(desc_table, caption = "Descriptive Statistics by Episode Type")
+```
+
+## Research Question 1: Season Finale Effect & Statistical Power
+```{r rq1_tests}
+t_res <- t.test(us_views_millions ~ finale_factor, data = friends_df)
+wilcox_res <- wilcox.test(us_views_millions ~ finale_factor, data = friends_df)
+
+n1 <- sum(friends_df$is_finale == 0)
+n2 <- sum(friends_df$is_finale == 1)
+d_val <- abs(diff(t_res$estimate)) / sd(friends_df$us_views_millions, na.rm = TRUE)
+power_res <- pwr.t2n.test(n1 = n1, n2 = n2, d = d_val, sig.level = 0.05)
+```
+
+Season finales achieved a substantially higher mean U.S. viewership ($M = `r round(t_res$estimate[2], 2)`$ million) than regular episodes ($M = `r round(t_res$estimate[1], 2)`$ million). Both Welch's $t$-test ($t = `r round(t_res$statistic, 2)`$, $p = `r format.pval(t_res$p.value, digits = 3)`$) and the Mann-Whitney $U$ test ($p = `r format.pval(wilcox_res$p.value, digits = 3)`$) confirmed a statistically significant difference. With Cohen's $d = `r round(d_val, 2)`$, achieved post-hoc statistical power was $1 - \beta = `r round(power_res$power, 3)`$.
+
+## Research Question 2: Seasonal Viewership Differences
+```{r rq2_anova, fig.cap="Distribution of U.S. Viewership (Millions) Across Seasons 1–10"}
+kw_res <- kruskal.test(us_views_millions ~ season_factor, data = friends_df)
+
+ggplot(friends_df, aes(x = season_factor, y = us_views_millions)) +
+  geom_boxplot(fill = "#3b6998", alpha = 0.8) +
+  labs(x = "Season", y = "U.S. Viewers (Millions)") +
+  theme_minimal()
+```
+
+A Kruskal-Wallis test across the ten seasons yielded $\chi^2 = `r round(kw_res$statistic, 2)`$ ($df = `r kw_res$parameter`$, $p = `r format.pval(kw_res$p.value, digits = 3)`$), indicating statistically significant shifts in viewership across the series run.
+
+## Research Question 3: Multiple Linear Regression
+```{r rq3_lm}
+lm_model <- lm(imdb_rating ~ us_views_millions + total_scenes + is_finale, data = friends_df)
+lm_tidy <- tidy(lm_model, conf.int = TRUE)
+knitr::kable(lm_tidy, digits = 3, caption = "Multiple Linear Regression Predicting IMDb Rating")
+```
+
+The multiple linear regression model ($R^2 = `r round(summary(lm_model)$r.squared, 3)`$, $p = `r format.pval(glance(lm_model)$p.value, digits = 3)`$) demonstrates that U.S. viewership ($\beta = `r round(coef(lm_model)["us_views_millions"], 3)`$, $p = `r format.pval(lm_tidy$p.value[2], digits = 3)`$) is a significant positive predictor of IMDb rating after adjusting for scene count and finale status.
+
+## Research Question 4: Logistic and Poisson Regression
+```{r rq4_glm}
+logit_model <- glm(high_rating ~ us_views_millions + is_finale, data = friends_df, family = binomial)
+logit_tidy <- tidy(logit_model, exponentiate = TRUE, conf.int = TRUE)
+
+pois_model <- glm(total_scenes ~ is_finale + season, data = friends_df, family = poisson)
+pois_tidy <- tidy(pois_model, exponentiate = TRUE, conf.int = TRUE)
+
+knitr::kable(logit_tidy, digits = 3, caption = "Logistic Regression (Odds Ratios) for High IMDb Rating (>= 8.5)")
+
+knitr::kable(pois_tidy, digits = 3, caption = "Poisson Regression (Incidence Rate Ratios) for Episode Scene Count")
+```
+In the logistic regression model, higher U.S. viewership significantly increased the odds of an episode achieving an IMDb rating of $8.5$ or higher ($\text{OR} = r round(logit_tidy$estimate[2], 2)$, $p = r format.pval(logit_tidy$p.value[2], digits = 3)$). In the Poisson regression model, season finales showed an incidence rate ratio of $\text{IRR} = r round(pois_tidy$estimate[2], 2)$ ($p = r format.pval(pois_tidy$p.value[2], digits = 3)$) for total scene counts compared to regular episodes.
+
+Discussion
+
+Our findings indicate that season finales in Friends drive significantly higher viewership, and higher viewership is positively associated with top-tier audience ratings. Furthermore, integrating script-level structure (total_scenes) with broadcast metrics (us_views_millions, imdb_rating) allowed us to evaluate structural complexity alongside audience reception.
+Limitations: Because this is an observational dataset from a single sitcom, findings may not generalize to other television genres. Moreover, emotion annotations (friends_emotions) are restricted to the first four seasons, limiting full-series emotional modeling, and retrospective IMDb ratings reflect modern cumulative viewer scores rather than original broadcast reception.
+
+AI Declaration
+
+In accordance with academic integrity guidelines, I declare that I used an AI assistant (Google Gemini) during this project for: (1) aligning the research questions with course biostatistics methods, (2) writing and debugging R Markdown code to merge the three TidyTuesday tables and fit generalized linear models, and (3) refining the clarity and academic tone of the English report. All statistical outputs, interpretations, and final edits were verified by the author.
+\newpage
+
+Appendix: R Markdown Source Code
+
+(Excluded from the 5-page limit per assignment instructions.)
+{r ref.label=knitr::all_labels(), echo=TRUE, eval=FALSE} 

@@ -1,0 +1,436 @@
+% Options for packages loaded elsewhere
+\PassOptionsToPackage{unicode}{hyperref}
+\PassOptionsToPackage{hyphens}{url}
+\documentclass[
+]{article}
+\usepackage{xcolor}
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath,amssymb}
+\setcounter{secnumdepth}{-\maxdimen} % remove section numbering
+\usepackage{iftex}
+\ifPDFTeX
+  \usepackage[T1]{fontenc}
+  \usepackage[utf8]{inputenc}
+  \usepackage{textcomp} % provide euro and other symbols
+\else % if luatex or xetex
+  \usepackage{unicode-math} % this also loads fontspec
+  \defaultfontfeatures{Scale=MatchLowercase}
+  \defaultfontfeatures[\rmfamily]{Ligatures=TeX,Scale=1}
+\fi
+\usepackage{lmodern}
+\ifPDFTeX\else
+  % xetex/luatex font selection
+\fi
+% Use upquote if available, for straight quotes in verbatim environments
+\IfFileExists{upquote.sty}{\usepackage{upquote}}{}
+\IfFileExists{microtype.sty}{% use microtype if available
+  \usepackage[]{microtype}
+  \UseMicrotypeSet[protrusion]{basicmath} % disable protrusion for tt fonts
+}{}
+\makeatletter
+\@ifundefined{KOMAClassName}{% if non-KOMA class
+  \IfFileExists{parskip.sty}{%
+    \usepackage{parskip}
+  }{% else
+    \setlength{\parindent}{0pt}
+    \setlength{\parskip}{6pt plus 2pt minus 1pt}}
+}{% if KOMA class
+  \KOMAoptions{parskip=half}}
+\makeatother
+\usepackage{longtable,booktabs,array}
+\usepackage{calc} % for calculating minipage widths
+% Correct order of tables after \paragraph or \subparagraph
+\usepackage{etoolbox}
+\makeatletter
+\patchcmd\longtable{\par}{\if@noskipsec\mbox{}\fi\par}{}{}
+\makeatother
+% Allow footnotes in longtable head/foot
+\IfFileExists{footnotehyper.sty}{\usepackage{footnotehyper}}{\usepackage{footnote}}
+\makesavenoteenv{longtable}
+\usepackage{graphicx}
+\makeatletter
+\newsavebox\pandoc@box
+\newcommand*\pandocbounded[1]{% scales image to fit in text height/width
+  \sbox\pandoc@box{#1}%
+  \Gscale@div\@tempa{\textheight}{\dimexpr\ht\pandoc@box+\dp\pandoc@box\relax}%
+  \Gscale@div\@tempb{\linewidth}{\wd\pandoc@box}%
+  \ifdim\@tempb\p@<\@tempa\p@\let\@tempa\@tempb\fi% select the smaller of both
+  \ifdim\@tempa\p@<\p@\scalebox{\@tempa}{\usebox\pandoc@box}%
+  \else\usebox{\pandoc@box}%
+  \fi%
+}
+% Set default figure placement to htbp
+\def\fps@figure{htbp}
+\makeatother
+\setlength{\emergencystretch}{3em} % prevent overfull lines
+\providecommand{\tightlist}{%
+  \setlength{\itemsep}{0pt}\setlength{\parskip}{0pt}}
+\usepackage{bookmark}
+\IfFileExists{xurl.sty}{\usepackage{xurl}}{} % add URL line breaks if available
+\urlstyle{same}
+\hypersetup{
+  pdftitle={biostatistics\_hw\_2026-2027fall},
+  pdfauthor={bilge},
+  hidelinks,
+  pdfcreator={LaTeX via pandoc}}
+
+\title{biostatistics\_hw\_2026-2027fall}
+\author{bilge}
+\date{2026-12-13}
+
+\begin{document}
+\maketitle
+
+\section{Data Story}\label{data-story}
+
+Television broadcasts often distinguish between standard seasonal
+episodes and high-budget holiday or anniversary specials. In this
+observational study, we analyzed the revived era of the British
+science-fiction series \emph{Doctor Who} (\(N = 175\) broadcasts)
+compiled via the \texttt{\{datardis\}} database. For each broadcast, we
+examined U.K. viewership (\texttt{uk\_viewers}, in millions), audience
+appreciation index (\texttt{rating}), runtime (\texttt{duration}, in
+minutes), broadcast format (\texttt{episode} vs.~\texttt{special}),
+season assignment, and the number of credited writers
+(\texttt{n\_writers}). Our objective is to evaluate how broadcast format
+and production attributes influence viewership, ratings, and writing
+team size.
+
+\section{Research Questions}\label{research-questions}
+
+Based on the collected dataset, we formulated four research questions
+aligned with core biostatistical methods:
+
+\begin{enumerate}
+\def\labelenumi{\arabic{enumi}.}
+\tightlist
+\item
+  \textbf{Broadcast Format \& Viewership (Hypothesis Testing \& Power):}
+  Do \emph{Doctor Who} special broadcasts attract significantly higher
+  U.K. viewership (\texttt{uk\_viewers}) than regular seasonal episodes?
+\item
+  \textbf{Seasonal Trends \& Missing Data (Kruskal-Wallis / ANOVA):}
+  After evaluating missingness in \texttt{season\_number}, do U.K.
+  viewership figures differ significantly across regular seasons?
+\item
+  \textbf{Predictors of Viewership (Multiple Linear Regression):} How do
+  broadcast format (\texttt{type}), audience rating (\texttt{rating}),
+  and episode runtime (\texttt{duration}) jointly predict U.K.
+  viewership?
+\item
+  \textbf{Special Classification \& Writing Team Size (Logistic \&
+  Poisson Regression):}
+
+  \begin{itemize}
+  \tightlist
+  \item
+    \emph{(Logistic)} Can the probability of a broadcast being a
+    \texttt{Special} be predicted from its runtime (\texttt{duration})
+    and U.K. viewership (\texttt{uk\_viewers})?
+  \item
+    \emph{(Poisson)} Does the number of credited writers
+    (\texttt{n\_writers}) per story depend on whether the broadcast is a
+    \texttt{Special} and its duration?
+  \end{itemize}
+\end{enumerate}
+
+\section{Statistical Methods}\label{statistical-methods}
+
+All analyses were performed in R at a significance level of
+\(\alpha = 0.05\).
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{Exploratory \& Missing Data Analysis:} Descriptive statistics
+  (mean, standard deviation, median, IQR) were computed by broadcast
+  type, and missing data patterns across variables were inspected.
+\item
+  \textbf{Hypothesis Testing \& Power Analysis:} Both a two-sample
+  Welch's \(t\)-test and a non-parametric Mann-Whitney \(U\) test
+  compared \texttt{uk\_viewers} between regular episodes and specials,
+  accompanied by a post-hoc statistical power calculation
+  (\texttt{pwr.t2n.test}). A Kruskal-Wallis test evaluated viewership
+  differences across numbered seasons.
+\item
+  \textbf{Generalized Linear \& Linear Models:} Multiple linear
+  regression (\texttt{lm}) modeled continuous U.K. viewership. Binary
+  logistic regression (\texttt{glm}, \texttt{family\ =\ binomial})
+  estimated odds ratios (OR) for \texttt{Special} status. Poisson
+  regression (\texttt{glm}, \texttt{family\ =\ poisson}) modeled
+  discrete writer counts (\texttt{n\_writers}), reporting incidence rate
+  ratios (IRR).
+\end{itemize}
+
+\section{Results}\label{results}
+
+\subsection{Exploratory Data Analysis \& Missing
+Data}\label{exploratory-data-analysis-missing-data}
+
+The dataset comprises \(N = 175\) broadcasts (153 regular episodes and
+22 specials). Missing value inspection revealed 10 missing entries in
+\texttt{season\_number} (structurally missing because specials air
+outside regular seasons), 0 missing values in \texttt{uk\_viewers}, and
+0 missing values in \texttt{rating}.
+
+\begin{longtable}[]{@{}
+  >{\raggedright\arraybackslash}p{(\linewidth - 14\tabcolsep) * \real{0.1649}}
+  >{\raggedleft\arraybackslash}p{(\linewidth - 14\tabcolsep) * \real{0.0412}}
+  >{\raggedleft\arraybackslash}p{(\linewidth - 14\tabcolsep) * \real{0.1340}}
+  >{\raggedleft\arraybackslash}p{(\linewidth - 14\tabcolsep) * \real{0.1134}}
+  >{\raggedleft\arraybackslash}p{(\linewidth - 14\tabcolsep) * \real{0.1546}}
+  >{\raggedleft\arraybackslash}p{(\linewidth - 14\tabcolsep) * \real{0.1237}}
+  >{\raggedleft\arraybackslash}p{(\linewidth - 14\tabcolsep) * \real{0.1237}}
+  >{\raggedleft\arraybackslash}p{(\linewidth - 14\tabcolsep) * \real{0.1443}}@{}}
+\caption{Descriptive Statistics by Broadcast Type}\tabularnewline
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+type\_factor
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedleft
+N
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedleft
+Mean\_Viewers
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedleft
+SD\_Viewers
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedleft
+Median\_Viewers
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedleft
+IQR\_Viewers
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedleft
+Mean\_Rating
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedleft
+Mean\_Duration
+\end{minipage} \\
+\midrule\noalign{}
+\endfirsthead
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+type\_factor
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedleft
+N
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedleft
+Mean\_Viewers
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedleft
+SD\_Viewers
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedleft
+Median\_Viewers
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedleft
+IQR\_Viewers
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedleft
+Mean\_Rating
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedleft
+Mean\_Duration
+\end{minipage} \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+Regular Episode & 153 & 7.12 & 1.28 & 7.19 & 1.65 & 83.97 & 47.5 \\
+Special & 22 & 9.32 & 2.84 & 9.80 & 4.09 & 83.55 & 62.9 \\
+\end{longtable}
+
+\subsection{Research Question 1: Broadcast Format \& Statistical
+Power}\label{research-question-1-broadcast-format-statistical-power}
+
+Special broadcasts achieved a higher mean U.K. viewership (\(M = 9.32\)
+million) than regular episodes (\(M = 7.12\) million). Both Welch's
+\(t\)-test (\(t = -3.58\), \(p = 0.00165\)) and the Mann-Whitney \(U\)
+test (\(p = 8.69e-05\)) confirmed a statistically significant
+difference. With Cohen's \(d = 1.28\), achieved post-hoc statistical
+power was \(1 - \beta = 1\).
+
+\subsection{Research Question 2: Viewership Across
+Seasons}\label{research-question-2-viewership-across-seasons}
+
+\begin{figure}
+\centering
+\pandocbounded{\includegraphics[keepaspectratio]{biostatistics_hw_2026-2027fall_files/figure-latex/rq2_anova-1.pdf}}
+\caption{Distribution of U.K. Viewers Across Numbered Seasons}
+\end{figure}
+
+Excluding out-of-season specials (\(n = 165\)), a Kruskal-Wallis test
+across numbered seasons yielded \(\chi^2 = 79.78\) (\(df = 12\),
+\(p = 4.54e-12\)), showing statistically significant variation in
+viewership across seasons.
+
+\subsection{Research Question 3: Multiple Linear
+Regression}\label{research-question-3-multiple-linear-regression}
+
+\begin{longtable}[]{@{}
+  >{\raggedright\arraybackslash}p{(\linewidth - 12\tabcolsep) * \real{0.1765}}
+  >{\raggedleft\arraybackslash}p{(\linewidth - 12\tabcolsep) * \real{0.1324}}
+  >{\raggedleft\arraybackslash}p{(\linewidth - 12\tabcolsep) * \real{0.1471}}
+  >{\raggedleft\arraybackslash}p{(\linewidth - 12\tabcolsep) * \real{0.1471}}
+  >{\raggedleft\arraybackslash}p{(\linewidth - 12\tabcolsep) * \real{0.1176}}
+  >{\raggedleft\arraybackslash}p{(\linewidth - 12\tabcolsep) * \real{0.1324}}
+  >{\raggedleft\arraybackslash}p{(\linewidth - 12\tabcolsep) * \real{0.1471}}@{}}
+\caption{Multiple Linear Regression Predicting U.K. Viewers
+(Millions)}\tabularnewline
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+term
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedleft
+estimate
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedleft
+std.error
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedleft
+statistic
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedleft
+p.value
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedleft
+conf.low
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedleft
+conf.high
+\end{minipage} \\
+\midrule\noalign{}
+\endfirsthead
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+term
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedleft
+estimate
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedleft
+std.error
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedleft
+statistic
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedleft
+p.value
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedleft
+conf.low
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedleft
+conf.high
+\end{minipage} \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+(Intercept) & -14.998 & 2.780 & -5.394 & 0.000 & -20.486 & -9.510 \\
+is\_special & 1.756 & 0.412 & 4.263 & 0.000 & 0.943 & 2.568 \\
+rating & 0.243 & 0.031 & 7.958 & 0.000 & 0.183 & 0.304 \\
+duration & 0.035 & 0.018 & 1.967 & 0.051 & 0.000 & 0.071 \\
+\end{longtable}
+
+The linear regression model (\(R^2 = 0.407\), \(p = <2e-16\))
+demonstrates that broadcast format (\texttt{is\_special},
+\(\beta = 1.756\), \(p = 3.33e-05\)) and audience rating
+(\texttt{rating}, \(\beta = 0.243\), \(p = 2.3e-13\)) significantly
+influence U.K. viewership when controlling for duration.
+
+\subsection{Research Question 4: Logistic and Poisson
+Regression}\label{research-question-4-logistic-and-poisson-regression}
+
+\begin{longtable}[]{@{}
+  >{\raggedright\arraybackslash}p{(\linewidth - 12\tabcolsep) * \real{0.1765}}
+  >{\raggedleft\arraybackslash}p{(\linewidth - 12\tabcolsep) * \real{0.1324}}
+  >{\raggedleft\arraybackslash}p{(\linewidth - 12\tabcolsep) * \real{0.1471}}
+  >{\raggedleft\arraybackslash}p{(\linewidth - 12\tabcolsep) * \real{0.1471}}
+  >{\raggedleft\arraybackslash}p{(\linewidth - 12\tabcolsep) * \real{0.1176}}
+  >{\raggedleft\arraybackslash}p{(\linewidth - 12\tabcolsep) * \real{0.1324}}
+  >{\raggedleft\arraybackslash}p{(\linewidth - 12\tabcolsep) * \real{0.1471}}@{}}
+\caption{Logistic Regression (Odds Ratios) for Special Broadcast
+Status}\tabularnewline
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+term
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedleft
+estimate
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedleft
+std.error
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedleft
+statistic
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedleft
+p.value
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedleft
+conf.low
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedleft
+conf.high
+\end{minipage} \\
+\midrule\noalign{}
+\endfirsthead
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+term
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedleft
+estimate
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedleft
+std.error
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedleft
+statistic
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedleft
+p.value
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedleft
+conf.low
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedleft
+conf.high
+\end{minipage} \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+(Intercept) & 0.000 & 2.834 & -6.085 & 0.000 & 0.000 & 0.000 \\
+duration & 1.268 & 0.050 & 4.762 & 0.000 & 1.162 & 1.418 \\
+uk\_viewers & 1.390 & 0.164 & 2.009 & 0.045 & 1.025 & 1.969 \\
+\end{longtable}
+
+\begin{longtable}[]{@{}
+  >{\raggedright\arraybackslash}p{(\linewidth - 12\tabcolsep) * \real{0.1765}}
+  >{\raggedleft\arraybackslash}p{(\linewidth - 12\tabcolsep) * \real{0.1324}}
+  >{\raggedleft\arraybackslash}p{(\linewidth - 12\tabcolsep) * \real{0.1471}}
+  >{\raggedleft\arraybackslash}p{(\linewidth - 12\tabcolsep) * \real{0.1471}}
+  >{\raggedleft\arraybackslash}p{(\linewidth - 12\tabcolsep) * \real{0.1176}}
+  >{\raggedleft\arraybackslash}p{(\linewidth - 12\tabcolsep) * \real{0.1324}}
+  >{\raggedleft\arraybackslash}p{(\linewidth - 12\tabcolsep) * \real{0.1471}}@{}}
+\caption{Poisson Regression (Incidence Rate Ratios) for Writer
+Count}\tabularnewline
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+term
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedleft
+estimate
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedleft
+std.error
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedleft
+statistic
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedleft
+p.value
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedleft
+conf.low
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedleft
+conf.high
+\end{minipage} \\
+\midrule\noalign{}
+\endfirsthead
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+term
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedleft
+estimate
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedleft
+std.error
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedleft
+statistic
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedleft
+p.value
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedleft
+conf.low
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedleft
+conf.high
+\end{minipage} \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+(Intercept) & 1.125 & 0.626 & 0.189 & 0.850 & 0.348 & 4.068 \\
+is\_special & 1.104 & 0.295 & 0.335 & 0.738 & 0.613 & 1.954 \\
+duration & 0.999 & 0.013 & -0.108 & 0.914 & 0.972 & 1.023 \\
+\end{longtable}
+
+In the logistic regression model, longer episode duration significantly
+increased the odds of a broadcast being a special (\(\text{OR} = 1.27\),
+\(p = 1.92e-06\)). In the Poisson regression model, special broadcasts
+showed an incidence rate ratio of \(\text{IRR} = 1.1\) (\(p = 0.738\))
+for the number of credited writers compared to regular episodes.
+
+\section{Discussion}\label{discussion}
+
+\end{document}

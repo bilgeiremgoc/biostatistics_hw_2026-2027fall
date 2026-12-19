@@ -1,0 +1,468 @@
+% Options for packages loaded elsewhere
+\PassOptionsToPackage{unicode}{hyperref}
+\PassOptionsToPackage{hyphens}{url}
+\documentclass[
+  11pt,
+]{article}
+\usepackage{xcolor}
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath,amssymb}
+\setcounter{secnumdepth}{5}
+\usepackage{iftex}
+\ifPDFTeX
+  \usepackage[T1]{fontenc}
+  \usepackage[utf8]{inputenc}
+  \usepackage{textcomp} % provide euro and other symbols
+\else % if luatex or xetex
+  \usepackage{unicode-math} % this also loads fontspec
+  \defaultfontfeatures{Scale=MatchLowercase}
+  \defaultfontfeatures[\rmfamily]{Ligatures=TeX,Scale=1}
+\fi
+\usepackage{lmodern}
+\ifPDFTeX\else
+  % xetex/luatex font selection
+\fi
+% Use upquote if available, for straight quotes in verbatim environments
+\IfFileExists{upquote.sty}{\usepackage{upquote}}{}
+\IfFileExists{microtype.sty}{% use microtype if available
+  \usepackage[]{microtype}
+  \UseMicrotypeSet[protrusion]{basicmath} % disable protrusion for tt fonts
+}{}
+\makeatletter
+\@ifundefined{KOMAClassName}{% if non-KOMA class
+  \IfFileExists{parskip.sty}{%
+    \usepackage{parskip}
+  }{% else
+    \setlength{\parindent}{0pt}
+    \setlength{\parskip}{6pt plus 2pt minus 1pt}}
+}{% if KOMA class
+  \KOMAoptions{parskip=half}}
+\makeatother
+\usepackage{longtable,booktabs,array}
+\usepackage{calc} % for calculating minipage widths
+% Correct order of tables after \paragraph or \subparagraph
+\usepackage{etoolbox}
+\makeatletter
+\patchcmd\longtable{\par}{\if@noskipsec\mbox{}\fi\par}{}{}
+\makeatother
+% Allow footnotes in longtable head/foot
+\IfFileExists{footnotehyper.sty}{\usepackage{footnotehyper}}{\usepackage{footnote}}
+\makesavenoteenv{longtable}
+\usepackage{graphicx}
+\makeatletter
+\newsavebox\pandoc@box
+\newcommand*\pandocbounded[1]{% scales image to fit in text height/width
+  \sbox\pandoc@box{#1}%
+  \Gscale@div\@tempa{\textheight}{\dimexpr\ht\pandoc@box+\dp\pandoc@box\relax}%
+  \Gscale@div\@tempb{\linewidth}{\wd\pandoc@box}%
+  \ifdim\@tempb\p@<\@tempa\p@\let\@tempa\@tempb\fi% select the smaller of both
+  \ifdim\@tempa\p@<\p@\scalebox{\@tempa}{\usebox\pandoc@box}%
+  \else\usebox{\pandoc@box}%
+  \fi%
+}
+% Set default figure placement to htbp
+\def\fps@figure{htbp}
+\makeatother
+\setlength{\emergencystretch}{3em} % prevent overfull lines
+\providecommand{\tightlist}{%
+  \setlength{\itemsep}{0pt}\setlength{\parskip}{0pt}}
+\usepackage{bookmark}
+\IfFileExists{xurl.sty}{\usepackage{xurl}}{} % add URL line breaks if available
+\urlstyle{same}
+\hypersetup{
+  pdftitle={Statistical Analysis of Viewership, Ratings, and Writing Structure in Friends (1994--2004)},
+  pdfauthor={Adınız Soyadınız},
+  hidelinks,
+  pdfcreator={LaTeX via pandoc}}
+
+\title{Statistical Analysis of Viewership, Ratings, and Writing
+Structure in \emph{Friends} (1994--2004)}
+\author{Adınız Soyadınız}
+\date{2026-12-23}
+
+\begin{document}
+\maketitle
+
+\section{Data Story}\label{data-story}
+
+Television sitcoms rely on narrative pacing, dialogue density, and
+seasonal climaxes to sustain audience engagement. In this observational
+study, we integrated three relational datasets covering all \(N = 236\)
+episodes of \emph{Friends} (1994--2004): episode metadata
+(\texttt{friends\_info}), full script transcripts (\texttt{friends}),
+and utterance-level emotion annotations (\texttt{friends\_emotions}).
+For each episode, we analyzed U.S. television viewership
+(\texttt{us\_views\_millions}), IMDb rating (\texttt{imdb\_rating}),
+season number, season finale status (\texttt{is\_finale}), scene count
+(\texttt{total\_scenes}), dialogue line count
+(\texttt{total\_utterances}), and joyful utterance counts
+(\texttt{joyful\_count}). Our goal is to evaluate how episode structure
+and script characteristics affect audience reception.
+
+\section{Research Questions}\label{research-questions}
+
+\begin{enumerate}
+\def\labelenumi{\arabic{enumi}.}
+\tightlist
+\item
+  \textbf{Season Finale Effect \& Statistical Power:} Do season finale
+  episodes attract significantly higher U.S. viewership
+  (\texttt{us\_views\_millions}) than regular seasonal episodes?
+\item
+  \textbf{Seasonal Differences \& Missing Data:} After assessing
+  structural missingness in emotion annotations, do U.S. viewership
+  figures differ significantly across the ten seasons?
+\item
+  \textbf{Predictors of Audience Rating (Multiple Linear Regression):}
+  How do U.S. viewership (\texttt{us\_views\_millions}), total scene
+  count (\texttt{total\_scenes}), and season finale status
+  (\texttt{is\_finale}) jointly predict \texttt{imdb\_rating}?
+\item
+  \textbf{High-Rating Classification \& Scene/Emotion Count Modeling
+  (Logistic \& Poisson Regression):}
+
+  \begin{itemize}
+  \tightlist
+  \item
+    \emph{(Logistic)} Can the probability of an episode achieving a high
+    IMDb rating (\texttt{imdb\_rating\ \textgreater{}=\ 8.5}) be
+    predicted from U.S. viewership and season finale status?
+  \item
+    \emph{(Poisson)} Does the expected number of scenes per episode
+    (\texttt{total\_scenes}) depend on whether the episode is a season
+    finale and its season number?
+  \end{itemize}
+\end{enumerate}
+
+\section{Statistical Methods}\label{statistical-methods}
+
+All statistical analyses were performed in R at a significance level of
+\(\alpha = 0.05\).
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{Exploratory \& Missing Data Analysis:} Descriptive statistics
+  (mean, standard deviation, median, IQR) were computed by episode type,
+  and missing data patterns across the merged tables were evaluated.
+\item
+  \textbf{Hypothesis Testing \& Power Analysis:} Both Welch's two-sample
+  \(t\)-test and the non-parametric Mann-Whitney \(U\) test compared
+  \texttt{us\_views\_millions} between regular episodes and season
+  finales, accompanied by a post-hoc statistical power calculation
+  (\texttt{pwr.t2n.test}). A Kruskal-Wallis test evaluated viewership
+  differences across all ten seasons.
+\item
+  \textbf{Regression Models:} Multiple linear regression (\texttt{lm})
+  modeled continuous \texttt{imdb\_rating}. Binary logistic regression
+  (\texttt{glm}, \texttt{family\ =\ binomial}) estimated odds ratios
+  (OR) for top-rated episodes
+  (\texttt{imdb\_rating\ \textgreater{}=\ 8.5}). Poisson regression
+  (\texttt{glm}, \texttt{family\ =\ poisson}) modeled discrete scene
+  counts (\texttt{total\_scenes}), reporting incidence rate ratios
+  (IRR).
+\end{itemize}
+
+\section{Results}\label{results}
+
+\subsection{Exploratory Data Analysis \& Missing
+Data}\label{exploratory-data-analysis-missing-data}
+
+The merged dataset contains \(N = 236\) episodes (226 regular episodes
+and 10 season finales). Missing value inspection confirmed \(0\) missing
+records in \texttt{us\_views\_millions}, \texttt{imdb\_rating}, and
+\texttt{total\_scenes}, whereas \texttt{joyful\_count} contained 139
+missing values because emotion annotations in \texttt{friends\_emotions}
+were only coded for Seasons 1--4 (Missing at Random conditional on
+\texttt{season}).
+
+\begin{longtable}[]{@{}
+  >{\raggedright\arraybackslash}p{(\linewidth - 14\tabcolsep) * \real{0.1839}}
+  >{\raggedleft\arraybackslash}p{(\linewidth - 14\tabcolsep) * \real{0.0460}}
+  >{\raggedleft\arraybackslash}p{(\linewidth - 14\tabcolsep) * \real{0.1264}}
+  >{\raggedleft\arraybackslash}p{(\linewidth - 14\tabcolsep) * \real{0.1034}}
+  >{\raggedleft\arraybackslash}p{(\linewidth - 14\tabcolsep) * \real{0.1494}}
+  >{\raggedleft\arraybackslash}p{(\linewidth - 14\tabcolsep) * \real{0.1149}}
+  >{\raggedleft\arraybackslash}p{(\linewidth - 14\tabcolsep) * \real{0.1379}}
+  >{\raggedleft\arraybackslash}p{(\linewidth - 14\tabcolsep) * \real{0.1379}}@{}}
+\caption{Descriptive Statistics by Episode Type}\tabularnewline
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+finale\_factor
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedleft
+N
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedleft
+Mean\_Views
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedleft
+SD\_Views
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedleft
+Median\_Views
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedleft
+IQR\_Views
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedleft
+Mean\_Rating
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedleft
+Mean\_Scenes
+\end{minipage} \\
+\midrule\noalign{}
+\endfirsthead
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+finale\_factor
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedleft
+N
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedleft
+Mean\_Views
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedleft
+SD\_Views
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedleft
+Median\_Views
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedleft
+IQR\_Views
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedleft
+Mean\_Rating
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedleft
+Mean\_Scenes
+\end{minipage} \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+Regular Episode & 226 & 25.08 & 4.92 & 24.40 & 5.13 & 8.44 & 13.1 \\
+Season Finale & 10 & 32.02 & 7.69 & 30.38 & 2.68 & 9.00 & 14.3 \\
+\end{longtable}
+
+\subsection{Research Question 1: Season Finale Effect \& Statistical
+Power}\label{research-question-1-season-finale-effect-statistical-power}
+
+Season finales achieved a substantially higher mean U.S. viewership
+(\(M = 32.02\) million) than regular episodes (\(M = 25.08\) million).
+Both Welch's \(t\)-test (\(t = -2.83\), \(p = 0.0191\)) and the
+Mann-Whitney \(U\) test (\(p = 0.00012\)) confirmed a statistically
+significant difference. With Cohen's \(d = 1.33\), achieved post-hoc
+statistical power was \(1 - \beta = 0.983\).
+
+\subsection{Research Question 2: Seasonal Viewership
+Differences}\label{research-question-2-seasonal-viewership-differences}
+
+\begin{figure}
+\centering
+\pandocbounded{\includegraphics[keepaspectratio]{Statistical-Analysis-of-Viewership,-Ratings,-and-Writing-Structure-in-Friends_files/figure-latex/rq2_anova-1.pdf}}
+\caption{Distribution of U.S. Viewership (Millions) Across Seasons
+1--10}
+\end{figure}
+
+A Kruskal-Wallis test across the ten seasons yielded \(\chi^2 = 72.22\)
+(\(df = 9\), \(p = 5.58e-12\)), indicating statistically significant
+shifts in viewership across the series run.
+
+\subsection{Research Question 3: Multiple Linear
+Regression}\label{research-question-3-multiple-linear-regression}
+
+\begin{longtable}[]{@{}
+  >{\raggedright\arraybackslash}p{(\linewidth - 12\tabcolsep) * \real{0.2432}}
+  >{\raggedleft\arraybackslash}p{(\linewidth - 12\tabcolsep) * \real{0.1216}}
+  >{\raggedleft\arraybackslash}p{(\linewidth - 12\tabcolsep) * \real{0.1351}}
+  >{\raggedleft\arraybackslash}p{(\linewidth - 12\tabcolsep) * \real{0.1351}}
+  >{\raggedleft\arraybackslash}p{(\linewidth - 12\tabcolsep) * \real{0.1081}}
+  >{\raggedleft\arraybackslash}p{(\linewidth - 12\tabcolsep) * \real{0.1216}}
+  >{\raggedleft\arraybackslash}p{(\linewidth - 12\tabcolsep) * \real{0.1351}}@{}}
+\caption{Multiple Linear Regression Predicting IMDb
+Rating}\tabularnewline
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+term
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedleft
+estimate
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedleft
+std.error
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedleft
+statistic
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedleft
+p.value
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedleft
+conf.low
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedleft
+conf.high
+\end{minipage} \\
+\midrule\noalign{}
+\endfirsthead
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+term
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedleft
+estimate
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedleft
+std.error
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedleft
+statistic
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedleft
+p.value
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedleft
+conf.low
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedleft
+conf.high
+\end{minipage} \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+(Intercept) & 8.057 & 0.154 & 52.321 & 0.000 & 7.753 & 8.360 \\
+us\_views\_millions & 0.024 & 0.005 & 5.201 & 0.000 & 0.015 & 0.033 \\
+total\_scenes & -0.017 & 0.007 & -2.442 & 0.015 & -0.031 & -0.003 \\
+is\_finale & 0.415 & 0.121 & 3.434 & 0.001 & 0.177 & 0.653 \\
+\end{longtable}
+
+The multiple linear regression model (\(R^2 = 0.199\), \(p = 3.48e-11\))
+demonstrates that U.S. viewership (\(\beta = 0.024\), \(p = 4.35e-07\))
+is a significant positive predictor of IMDb rating after adjusting for
+scene count and finale status.
+
+\subsection{Research Question 4: Logistic and Poisson
+Regression}\label{research-question-4-logistic-and-poisson-regression}
+
+\begin{longtable}[]{@{}
+  >{\raggedright\arraybackslash}p{(\linewidth - 12\tabcolsep) * \real{0.2432}}
+  >{\raggedleft\arraybackslash}p{(\linewidth - 12\tabcolsep) * \real{0.1216}}
+  >{\raggedleft\arraybackslash}p{(\linewidth - 12\tabcolsep) * \real{0.1351}}
+  >{\raggedleft\arraybackslash}p{(\linewidth - 12\tabcolsep) * \real{0.1351}}
+  >{\raggedleft\arraybackslash}p{(\linewidth - 12\tabcolsep) * \real{0.1081}}
+  >{\raggedleft\arraybackslash}p{(\linewidth - 12\tabcolsep) * \real{0.1216}}
+  >{\raggedleft\arraybackslash}p{(\linewidth - 12\tabcolsep) * \real{0.1351}}@{}}
+\caption{Logistic Regression (Odds Ratios) for High IMDb Rating
+(\textgreater= 8.5)}\tabularnewline
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+term
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedleft
+estimate
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedleft
+std.error
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedleft
+statistic
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedleft
+p.value
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedleft
+conf.low
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedleft
+conf.high
+\end{minipage} \\
+\midrule\noalign{}
+\endfirsthead
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+term
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedleft
+estimate
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedleft
+std.error
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedleft
+statistic
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedleft
+p.value
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedleft
+conf.low
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedleft
+conf.high
+\end{minipage} \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+(Intercept) & 0.031 & 0.926 & -3.760 & 0.000 & 0.005 & 0.172 \\
+us\_views\_millions & 1.143 & 0.037 & 3.629 & 0.000 & 1.068 & 1.233 \\
+is\_finale & 5.158 & 1.087 & 1.510 & 0.131 & 0.876 & 98.238 \\
+\end{longtable}
+
+\begin{longtable}[]{@{}
+  >{\raggedright\arraybackslash}p{(\linewidth - 12\tabcolsep) * \real{0.1765}}
+  >{\raggedleft\arraybackslash}p{(\linewidth - 12\tabcolsep) * \real{0.1324}}
+  >{\raggedleft\arraybackslash}p{(\linewidth - 12\tabcolsep) * \real{0.1471}}
+  >{\raggedleft\arraybackslash}p{(\linewidth - 12\tabcolsep) * \real{0.1471}}
+  >{\raggedleft\arraybackslash}p{(\linewidth - 12\tabcolsep) * \real{0.1176}}
+  >{\raggedleft\arraybackslash}p{(\linewidth - 12\tabcolsep) * \real{0.1324}}
+  >{\raggedleft\arraybackslash}p{(\linewidth - 12\tabcolsep) * \real{0.1471}}@{}}
+\caption{Poisson Regression (Incidence Rate Ratios) for Episode Scene
+Count}\tabularnewline
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+term
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedleft
+estimate
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedleft
+std.error
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedleft
+statistic
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedleft
+p.value
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedleft
+conf.low
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedleft
+conf.high
+\end{minipage} \\
+\midrule\noalign{}
+\endfirsthead
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+term
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedleft
+estimate
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedleft
+std.error
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedleft
+statistic
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedleft
+p.value
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedleft
+conf.low
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedleft
+conf.high
+\end{minipage} \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+(Intercept) & 13.727 & 0.039 & 67.937 & 0.000 & 12.721 & 14.797 \\
+is\_finale & 1.092 & 0.086 & 1.023 & 0.306 & 0.919 & 1.286 \\
+season & 0.991 & 0.006 & -1.336 & 0.182 & 0.979 & 1.004 \\
+\end{longtable}
+
+In the logistic regression model, higher U.S. viewership significantly
+increased the odds of an episode achieving an IMDb rating of \(8.5\) or
+higher (\(\text{OR} = r round(logit_tidy\)estimate{[}2{]}, 2)\$,
+\(p = r format.pval(logit_tidy\)p.value{[}2{]}, digits = 3)\$). In the
+Poisson regression model, season finales showed an incidence rate ratio
+of \(\text{IRR} = r round(pois_tidy\)estimate{[}2{]}, 2)\$
+(\(p = r format.pval(pois_tidy\)p.value{[}2{]}, digits = 3)\$) for total
+scene counts compared to regular episodes.
+
+Discussion
+
+Our findings indicate that season finales in Friends drive significantly
+higher viewership, and higher viewership is positively associated with
+top-tier audience ratings. Furthermore, integrating script-level
+structure (total\_scenes) with broadcast metrics (us\_views\_millions,
+imdb\_rating) allowed us to evaluate structural complexity alongside
+audience reception. Limitations: Because this is an observational
+dataset from a single sitcom, findings may not generalize to other
+television genres. Moreover, emotion annotations (friends\_emotions) are
+restricted to the first four seasons, limiting full-series emotional
+modeling, and retrospective IMDb ratings reflect modern cumulative
+viewer scores rather than original broadcast reception.
+
+AI Declaration
+
+In accordance with academic integrity guidelines, I declare that I used
+an AI assistant (Google Gemini) during this project for: (1) aligning
+the research questions with course biostatistics methods, (2) writing
+and debugging R Markdown code to merge the three TidyTuesday tables and
+fit generalized linear models, and (3) refining the clarity and academic
+tone of the English report. All statistical outputs, interpretations,
+and final edits were verified by the author. \newpage
+
+Appendix: R Markdown Source Code
+
+(Excluded from the 5-page limit per assignment instructions.) \{r
+ref.label=knitr::all\_labels(), echo=TRUE, eval=FALSE\}
+
+\end{document}

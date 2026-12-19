@@ -1,0 +1,382 @@
+---
+title: "Statistical Analysis of 'Friends' Dataset"
+author: "Bilge İrem Göç"
+date: "2026-12-18"
+output:
+  pdf_document: default
+  html_document: default
+---
+
+```{r setup, message=FALSE, warning=FALSE}
+
+library(tidyverse)
+library(friends)
+library(car)
+library(pROC)
+
+#Defining the datasets
+dialogues <- friends::friends
+emotions  <- friends::friends_emotions
+entities  <- friends::friends_entities
+episodes  <- friends::friends_info
+
+```
+
+
+```{r data loading and preprocessing}
+
+
+glimpse(dialogues)
+glimpse(emotions)
+glimpse(episodes)
+nrow(episodes)
+
+
+episodes %>%
+  count(season)
+
+
+###Preparation
+
+#Main 6 characters
+main6 <- c(
+  "Rachel Green",
+  "Ross Geller",
+  "Monica Geller",
+  "Chandler Bing",
+  "Joey Tribbiani",
+  "Phoebe Buffay"
+)
+
+# Clearing the dialogues
+spoken <- dialogues %>%
+  filter(!is.na(speaker),
+    speaker != "Scene Directions") %>%
+  mutate(txt = text %>%
+      str_remove_all("\\([^)]*\\)|\\[[^]]*\\]") %>%
+      str_squish()
+  )
+
+
+words <- spoken %>%
+  group_by(season, episode) %>%
+  summarise(
+    n_words = sum(str_count(txt, "\\w+")),
+    .groups = "drop"
+  )
+
+chandler <- spoken %>%
+  filter(speaker == "Chandler Bing") %>%
+  group_by(season, episode) %>%
+  summarise(
+    chandler_utt = n(),
+    could = sum(str_detect(txt,regex("^Could\\b", ignore_case = TRUE))),
+    .groups = "drop")
+
+
+
+ep <- episodes %>%
+  left_join(words, by = c("season", "episode")) %>%
+  left_join(chandler,by = c("season", "episode")) %>%
+  group_by(season) %>%
+  mutate(is_finale = episode == max(episode)) %>%
+  ungroup() %>%
+  mutate(chandler_utt = replace_na(chandler_utt, 0L),
+    could = replace_na(could, 0L),
+
+    # Expressing word count in thousands.
+    n_words_k = n_words / 1000,
+
+    # Converting the season to a factor
+    season = factor(season),
+
+    # Indicating whether the IMDb rating is above the general median
+    high_rating = as.integer(imdb_rating > median(imdb_rating, na.rm = TRUE))
+  )
+
+# Size of the dataset
+dim(ep)
+
+# Checking the missing values
+colSums(is.na(ep[c("imdb_rating", "us_views_millions","n_words")]))
+
+# Whether the same season and episode combination is repeated
+ep %>%
+  count(season, episode) %>%
+  filter(n > 1)
+
+# Checking the number of episodes and finales in each season
+finale_check <- ep %>%
+  group_by(season) %>%
+  summarise(
+    episode_count = n(),
+    finale_count = sum(is_finale),
+    finale_episode = max(episode),
+    .groups = "drop"
+  )
+
+print(finale_check)
+
+# Number of episodes with high and low IMDb ratings
+table(ep$high_rating)
+
+
+```
+
+
+```{r research question 1}
+ep %>%
+  group_by(is_finale) %>%
+  summarise(n = n(),
+    mean_rating = mean(imdb_rating),
+    sd_rating = sd(imdb_rating),
+    median_rating = median(imdb_rating),
+    .groups = "drop"
+  )
+
+ggplot(ep,
+  aes(x = is_finale,
+      y = imdb_rating,
+      fill = is_finale)) +
+  geom_boxplot() +
+  scale_x_discrete(labels = c("FALSE" = "Other episodes", "TRUE" = "Season finales")) +
+  labs(title = "IMDb Ratings of Season Finales and Other Episodes", x = "Episode type",
+    y = "IMDb rating") +
+  theme_minimal() +
+  theme(legend.position = "none")
+
+model_rq1 <- lm(imdb_rating ~ is_finale + season, data = ep)
+
+summary(model_rq1)
+
+confint(model_rq1)
+
+
+# Residual diagnostics (linearity, equal variance, normality of residuals)
+par(mfrow = c(1, 2))
+plot(model_rq1, which = 1:2)
+par(mfrow = c(1, 1))
+
+# Robustness check: each finale vs the mean of the other episodes of its season (10 pairs)
+finale_pairs <- ep %>%
+  group_by(season) %>%
+  summarise(finale = imdb_rating[is_finale],
+    others = mean(imdb_rating[!is_finale], na.rm = TRUE),
+    .groups = "drop")
+
+finale_pairs
+wilcox.test(finale_pairs$finale, finale_pairs$others, paired = TRUE, exact = FALSE)
+
+
+```
+```{r research question 2}
+season_summary <- ep %>%
+  group_by(season) %>%
+  summarise(episode_count = n(),
+    mean_rating = mean(imdb_rating, na.rm = TRUE),
+    mean_viewers = mean(us_views_millions, na.rm = TRUE),
+    .groups = "drop")
+
+print(season_summary)
+
+
+ggplot(season_summary,
+  aes(x = season, y = mean_rating, group = 1)) +
+  geom_line() +
+  geom_point(size = 2) +
+  labs(title = "Mean IMDb Rating Across Friends Seasons", x = "Season",
+    y = "Mean IMDb rating") +
+  theme_minimal()
+
+ggplot(season_summary,
+  aes(x = season, y = mean_viewers, group = 1)) +
+  geom_line() +
+  geom_point(size = 2) +
+  labs(title = "Mean US Viewership Across Friends Seasons", x = "Season",
+    y = "Mean US viewers (millions)") +
+  theme_minimal()
+
+# ---- tests: IMDb rating ----
+aov_rating <- aov(imdb_rating ~ season, data = ep)
+summary(aov_rating)
+
+ss <- summary(aov_rating)[[1]][["Sum Sq"]]
+ss[1] / sum(ss)                                   # eta squared (effect size)
+
+shapiro.test(residuals(aov_rating))               # normality of residuals
+bartlett.test(imdb_rating ~ season, data = ep)    # equal variances
+kruskal.test(imdb_rating ~ season, data = ep)     # robust alternative
+
+# pairs of seasons that differ (Tukey)
+tukey_rating <- TukeyHSD(aov_rating)[[1]]
+round(tukey_rating[tukey_rating[, "p adj"] < 0.05, , drop = FALSE], 3)
+
+# linear trend over seasons
+ep$season_num <- as.numeric(as.character(ep$season))
+
+summary(lm(imdb_rating ~ season_num, data = ep))$coefficients
+cor.test(ep$season_num, ep$imdb_rating, method = "spearman", exact = FALSE)
+
+# ---- tests: US viewership ----
+aov_views <- aov(us_views_millions ~ season, data = ep)
+summary(aov_views)
+
+ss <- summary(aov_views)[[1]][["Sum Sq"]]
+ss[1] / sum(ss)
+
+shapiro.test(residuals(aov_views))
+bartlett.test(us_views_millions ~ season, data = ep)
+kruskal.test(us_views_millions ~ season, data = ep)
+
+summary(lm(us_views_millions ~ season_num, data = ep))$coefficients
+cor.test(ep$season_num, ep$us_views_millions, method = "spearman", exact = FALSE)
+
+
+```
+```{r research question 3}
+
+dialogues_emotions <- spoken %>%
+  inner_join(emotions,
+    by = c("season", "episode", "scene", "utterance"))
+
+## Picking just 6 main characters
+main6_emotions <- dialogues_emotions %>%
+  filter(speaker %in% main6)
+
+# Control
+glimpse(main6_emotions)
+
+emotion_counts <- main6_emotions %>%
+  count(speaker, emotion)
+
+print(emotion_counts)
+
+
+emotion_distribution <- main6_emotions %>%
+  count(speaker, emotion) %>%
+  group_by(speaker) %>%
+  mutate(proportion = n / sum(n)) %>%
+  ungroup()
+
+ggplot(emotion_distribution,
+  aes(x = speaker, y = proportion, fill = emotion)) +
+  geom_col() +
+  coord_flip() +
+  labs(title = "Emotion Distribution Across the Six Main Characters",
+    x = "Character",
+    y = "Proportion of dialogues",
+    fill = "Emotion") +
+  theme_minimal()
+
+# Contingency table (speaker x emotion) -- this was missing before
+emotion_table <- table(main6_emotions$speaker, main6_emotions$emotion)
+emotion_table
+
+chi_result <- chisq.test(emotion_table)
+chi_result
+
+min(chi_result$expected)          # should be >= 5 for the chi-square test to be reliable
+
+
+sqrt(chi_result$statistic /
+       (sum(emotion_table) * (min(dim(emotion_table)) - 1)))
+
+# Standardized residuals: |value| > 2 = cell contributes notably to the association
+round(chi_result$stdres, 1)
+
+nrow(dialogues_emotions)
+nrow(main6_emotions)
+
+main6_emotions %>%
+  count(speaker)
+
+# Which seasons have emotion labels?
+main6_emotions %>%
+  count(season)
+
+```
+
+
+```{r research question 4}
+
+model_rq4 <- glm(high_rating ~ season +
+    us_views_millions +
+    n_words_k +
+    is_finale,
+  data = ep, family = binomial)
+
+summary(model_rq4)
+
+exp(cbind(OR = coef(model_rq4),confint(model_rq4)))
+
+
+# Likelihood-ratio test for each predictor
+drop1(model_rq4, test = "Chisq")
+
+# Collinearity (values above ~5 are a concern)
+car::vif(model_rq4)
+
+# Discrimination: AUC and confusion matrix
+pROC::auc(pROC::roc(model_rq4$y, fitted(model_rq4), quiet = TRUE))
+table(Predicted = fitted(model_rq4) > 0.5, Observed = model_rq4$y)
+
+
+```
+
+
+```{r research question 5}
+could_by_season <- ep %>%
+  group_by(season) %>%
+  summarise(total_utterances = sum(chandler_utt),
+    total_could = sum(could), could_rate = total_could / total_utterances,
+    .groups = "drop")
+
+print(could_by_season)
+
+ggplot(could_by_season,
+  aes(x = season, y = could_rate, group = 1)) +
+  geom_line() +
+  geom_point(size = 2) +
+  labs(title = "Frequency of Chandler's 'Could...' Utterances Across Seasons",
+    x = "Season",
+    y = "Proportion of Chandler's utterances") +
+  theme_minimal()
+
+could_model_data <- ep %>%
+  filter(chandler_utt > 0)
+
+model_rq5 <- glm(cbind(could, chandler_utt - could) ~ season_num,
+  data = could_model_data,
+  family = binomial)
+
+summary(model_rq5)
+
+# Overdispersion check: should be close to 1
+sum(residuals(model_rq5, type = "pearson")^2) / df.residual(model_rq5)
+
+# Likelihood-ratio test for the season effect
+anova(model_rq5, test = "Chisq")
+
+# Odds ratio per additional season with 95% CI
+exp(cbind(OR = coef(model_rq5), confint(model_rq5)))["season_num", ]
+
+# If the dispersion is clearly above 1, refit with quasibinomial and report this one instead:
+model_rq5_q <- glm(cbind(could, chandler_utt - could) ~ season_num,
+  data = could_model_data,
+  family = quasibinomial)
+summary(model_rq5_q)$coefficients["season_num", ]
+anova(model_rq5_q, test = "F")
+
+
+# What exactly does the pattern capture? Look at some examples and the total count
+spoken %>%
+  filter(speaker == "Chandler Bing",
+    str_detect(txt, regex("^Could\\b", ignore_case = TRUE))) %>%
+  select(season, txt) %>%
+  slice_sample(n = 20)
+
+sum(ep$could)                                  # total number of "Could..." lines
+mean(could_model_data$could == 0)              # share of episodes without a "Could" line
+```
+
+

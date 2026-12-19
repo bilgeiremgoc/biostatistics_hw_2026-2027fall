@@ -1,0 +1,145 @@
+---
+title: "biostatistics_hw_2026-2027fall"
+author: "bilge"
+date: "2026-12-13"
+output:
+  html_document: default
+  pdf_document: default
+---
+
+
+
+```{r setup, include=FALSE}
+# R kodlarının raporun ilk 5 sayfasında görünmemesi için echo=FALSE ayarlanmıştır.
+# Kodların tamamı yönerge gereği en sondaki Appendix bölümünde yer alacaktır.
+knitr::opts_chunk$set(echo = FALSE, warning = FALSE, message = FALSE, fig.width = 6, fig.height = 3.4)
+
+# Gerekli kütüphaneler (Yüklü değilse: install.packages(c("readr", "dplyr", "ggplot2", "pwr", "broom")))
+library(readr)
+library(dplyr)
+library(ggplot2)
+library(pwr)
+library(broom)
+```
+
+```{r data_preparation, include=FALSE}
+# 1- Getting the data from GitHub
+
+drwho_episodes <- readr::read_csv('https://raw.githubusercontent.com/rfordatascience/tidytuesday/main/data/2023/2023-11-28/drwho_episodes.csv')
+drwho_directors <- readr::read_csv('https://raw.githubusercontent.com/rfordatascience/tidytuesday/main/data/2023/2023-11-28/drwho_directors.csv')
+drwho_writers <- readr::read_csv('https://raw.githubusercontent.com/rfordatascience/tidytuesday/main/data/2023/2023-11-28/drwho_writers.csv')
+
+
+# 2. BÖLÜM BAŞINA SENARİST SAYISINI (POISSON SAYIM DEĞİŞKENİ) HESAPLAMA VE BİRLEŞTİRME
+writer_counts <- drwho_writers %>%
+  group_by(story_number) %>%
+  summarise(n_writers = n(), .groups = "drop")
+
+drwho_df <- drwho_episodes %>%
+  left_join(writer_counts, by = "story_number") %>%
+  mutate(
+    n_writers = ifelse(is.na(n_writers), 1, n_writers),
+    is_special = ifelse(type == "special", 1, 0),
+    type_factor = factor(type, levels = c("episode", "special"), labels = c("Regular Episode", "Special")),
+    season_factor = as.factor(season_number)
+  )
+```
+
+# Data Story
+Television broadcasts often distinguish between standard seasonal episodes and high-budget holiday or anniversary specials. In this observational study, we analyzed the revived era of the British science-fiction series *Doctor Who* ($N = `r nrow(drwho_df)`$ broadcasts) compiled via the `{datardis}` database. For each broadcast, we examined U.K. viewership (`uk_viewers`, in millions), audience appreciation index (`rating`), runtime (`duration`, in minutes), broadcast format (`episode` vs. `special`), season assignment, and the number of credited writers (`n_writers`). Our objective is to evaluate how broadcast format and production attributes influence viewership, ratings, and writing team size.
+
+# Research Questions
+Based on the collected dataset, we formulated four research questions aligned with core biostatistical methods:
+
+1. **Broadcast Format & Viewership (Hypothesis Testing & Power):** Do *Doctor Who* special broadcasts attract significantly higher U.K. viewership (`uk_viewers`) than regular seasonal episodes?
+2. **Seasonal Trends & Missing Data (Kruskal-Wallis / ANOVA):** After evaluating missingness in `season_number`, do U.K. viewership figures differ significantly across regular seasons?
+3. **Predictors of Viewership (Multiple Linear Regression):** How do broadcast format (`type`), audience rating (`rating`), and episode runtime (`duration`) jointly predict U.K. viewership?
+4. **Special Classification & Writing Team Size (Logistic & Poisson Regression):**
+   * *(Logistic)* Can the probability of a broadcast being a `Special` be predicted from its runtime (`duration`) and U.K. viewership (`uk_viewers`)?
+   * *(Poisson)* Does the number of credited writers (`n_writers`) per story depend on whether the broadcast is a `Special` and its duration?
+
+# Statistical Methods
+All analyses were performed in R at a significance level of $\alpha = 0.05$.
+
+* **Exploratory & Missing Data Analysis:** Descriptive statistics (mean, standard deviation, median, IQR) were computed by broadcast type, and missing data patterns across variables were inspected.
+* **Hypothesis Testing & Power Analysis:** Both a two-sample Welch's $t$-test and a non-parametric Mann-Whitney $U$ test compared `uk_viewers` between regular episodes and specials, accompanied by a post-hoc statistical power calculation (`pwr.t2n.test`). A Kruskal-Wallis test evaluated viewership differences across numbered seasons.
+* **Generalized Linear & Linear Models:** Multiple linear regression (`lm`) modeled continuous U.K. viewership. Binary logistic regression (`glm`, `family = binomial`) estimated odds ratios (OR) for `Special` status. Poisson regression (`glm`, `family = poisson`) modeled discrete writer counts (`n_writers`), reporting incidence rate ratios (IRR).
+
+# Results
+
+## Exploratory Data Analysis & Missing Data
+The dataset comprises $N = `r nrow(drwho_df)`$ broadcasts (`r sum(drwho_df$is_special == 0)` regular episodes and `r sum(drwho_df$is_special == 1)` specials). Missing value inspection revealed `r sum(is.na(drwho_df$season_number))` missing entries in `season_number` (structurally missing because specials air outside regular seasons), `r sum(is.na(drwho_df$uk_viewers))` missing values in `uk_viewers`, and `r sum(is.na(drwho_df$rating))` missing values in `rating`.
+
+```{r summary_table}
+desc_table <- drwho_df %>%
+  group_by(type_factor) %>%
+  summarise(
+    N = n(),
+    Mean_Viewers = round(mean(uk_viewers, na.rm = TRUE), 2),
+    SD_Viewers = round(sd(uk_viewers, na.rm = TRUE), 2),
+    Median_Viewers = round(median(uk_viewers, na.rm = TRUE), 2),
+    IQR_Viewers = round(IQR(uk_viewers, na.rm = TRUE), 2),
+    Mean_Rating = round(mean(rating, na.rm = TRUE), 2),
+    Mean_Duration = round(mean(duration, na.rm = TRUE), 1)
+  )
+knitr::kable(desc_table, caption = "Descriptive Statistics by Broadcast Type")
+```
+
+## Research Question 1: Broadcast Format & Statistical Power
+```{r rq1_tests}
+t_res <- t.test(uk_viewers ~ type_factor, data = drwho_df)
+wilcox_res <- wilcox.test(uk_viewers ~ type_factor, data = drwho_df)
+
+n1 <- sum(drwho_df$is_special == 0 & !is.na(drwho_df$uk_viewers))
+n2 <- sum(drwho_df$is_special == 1 & !is.na(drwho_df$uk_viewers))
+d_val <- abs(diff(t_res$estimate)) / sd(drwho_df$uk_viewers, na.rm = TRUE)
+power_res <- pwr.t2n.test(n1 = n1, n2 = n2, d = d_val, sig.level = 0.05)
+```
+
+Special broadcasts achieved a higher mean U.K. viewership ($M = `r round(t_res$estimate[2], 2)`$ million) than regular episodes ($M = `r round(t_res$estimate[1], 2)`$ million). Both Welch's $t$-test ($t = `r round(t_res$statistic, 2)`$, $p = `r format.pval(t_res$p.value, digits = 3)`$) and the Mann-Whitney $U$ test ($p = `r format.pval(wilcox_res$p.value, digits = 3)`$) confirmed a statistically significant difference. With Cohen's $d = `r round(d_val, 2)`$, achieved post-hoc statistical power was $1 - \beta = `r round(power_res$power, 3)`$.
+
+## Research Question 2: Viewership Across Seasons
+```{r rq2_anova, fig.cap="Distribution of U.K. Viewers Across Numbered Seasons"}
+season_df <- drwho_df %>% filter(!is.na(season_number))
+kw_res <- kruskal.test(uk_viewers ~ season_factor, data = season_df)
+
+ggplot(season_df, aes(x = season_factor, y = uk_viewers)) +
+  geom_boxplot(fill = "#2b5c8f", alpha = 0.75) +
+  labs(x = "Season Number", y = "U.K. Viewers (Millions)") +
+  theme_minimal()
+```
+
+Excluding out-of-season specials ($n = `r nrow(season_df)`$), a Kruskal-Wallis test across numbered seasons yielded $\chi^2 = `r round(kw_res$statistic, 2)`$ ($df = `r kw_res$parameter`$, $p = `r format.pval(kw_res$p.value, digits = 3)`$), showing statistically significant variation in viewership across seasons.
+
+## Research Question 3: Multiple Linear Regression
+```{r rq3_lm}
+lm_model <- lm(uk_viewers ~ is_special + rating + duration, data = drwho_df)
+lm_tidy <- tidy(lm_model, conf.int = TRUE)
+knitr::kable(lm_tidy, digits = 3, caption = "Multiple Linear Regression Predicting U.K. Viewers (Millions)")
+```
+
+The linear regression model ($R^2 = `r round(summary(lm_model)$r.squared, 3)`$, $p = `r format.pval(glance(lm_model)$p.value, digits = 3)`$) demonstrates that broadcast format (`is_special`, $\beta = `r round(coef(lm_model)["is_special"], 3)`$, $p = `r format.pval(lm_tidy$p.value[2], digits = 3)`$) and audience rating (`rating`, $\beta = `r round(coef(lm_model)["rating"], 3)`$, $p = `r format.pval(lm_tidy$p.value[3], digits = 3)`$) significantly influence U.K. viewership when controlling for duration.
+
+## Research Question 4: Logistic and Poisson Regression
+```{r rq4_glm}
+logit_model <- glm(is_special ~ duration + uk_viewers, data = drwho_df, family = binomial)
+logit_tidy <- tidy(logit_model, exponentiate = TRUE, conf.int = TRUE)
+
+pois_model <- glm(n_writers ~ is_special + duration, data = drwho_df, family = poisson)
+pois_tidy <- tidy(pois_model, exponentiate = TRUE, conf.int = TRUE)
+
+knitr::kable(logit_tidy, digits = 3, caption = "Logistic Regression (Odds Ratios) for Special Broadcast Status")
+knitr::kable(pois_tidy, digits = 3, caption = "Poisson Regression (Incidence Rate Ratios) for Writer Count")
+```
+
+In the logistic regression model, longer episode duration significantly increased the odds of a broadcast being a special ($\text{OR} = `r round(logit_tidy$estimate[2], 2)`$, $p = `r format.pval(logit_tidy$p.value[2], digits = 3)`$). In the Poisson regression model, special broadcasts showed an incidence rate ratio of $\text{IRR} = `r round(pois_tidy$estimate[2], 2)`$ ($p = `r format.pval(pois_tidy$p.value[2], digits = 3)`$) for the number of credited writers compared to regular episodes.
+
+# Discussion
+Our findings show that Doctor Who special broadcasts achieve significantly higher U.K. viewership than regular episodes, supported by high statistical power. Additionally, season-level analyses demonstrate substantial shifts in audience size over time, while regression models highlight the strong association between extended runtime, special status, and viewership.
+Limitations: Because this is an observational dataset from a single television series, causal claims cannot be made, and unmeasured factors (such as broadcast time slots or competing programs) may act as confounders. Furthermore, missingness in season_number is structurally tied to broadcast type (Missing at Random conditional on type).
+
+# AI Declaration
+
+In accordance with academic integrity guidelines, I declare that I used an AI assistant (Google Gemini) during this project for: (1) structuring the research questions to align with course biostatistics methods, (2) writing and debugging the R Markdown code for data retrieval and regression modeling, and (3) improving the clarity and academic tone of the English report. All statistical outputs, interpretations, and final edits were verified by the author.
+
+
